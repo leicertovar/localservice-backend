@@ -6,6 +6,7 @@ use App\Mail\ProveedorAprobadoMail;
 use App\Mail\ProveedorNoVerificadoMail;
 use App\Models\Usuario;
 use App\Models\VerificacionProveedor;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -26,8 +27,11 @@ class DecisionesVerificacion
         $usuario->esta_aprobado = true;
         $usuario->save();
 
-        VerificacionProveedor::firstWhere('usuario_id', $usuario->id)
-            ?->decidir(VerificacionProveedor::VERIFICADO, $decision, $decididoPor, $nota);
+        $verificacion = VerificacionProveedor::firstWhere('usuario_id', $usuario->id);
+        if ($decision === 'admin') {
+            self::registrarAcuerdo($verificacion, VerificacionProveedor::VERIFICADO);
+        }
+        $verificacion?->decidir(VerificacionProveedor::VERIFICADO, $decision, $decididoPor, $nota);
 
         if ($usuario->perfilProveedor) {
             $usuario->perfilProveedor->esta_verificado = true;
@@ -52,6 +56,22 @@ class DecisionesVerificacion
             ?->decidir(VerificacionProveedor::RECHAZADO, 'automatica', null, $nota);
 
         return self::enviar($usuario->email, new ProveedorNoVerificadoMail($usuario->nombre), 'proveedor no verificado');
+    }
+
+    /** Guarda qué recomendó la IA frente a lo que decidió el administrador (sin datos personales). */
+    public static function registrarAcuerdo(?VerificacionProveedor $verificacion, string $decisionAdmin): void
+    {
+        if (!$verificacion?->recomendacion_ia) {
+            return;
+        }
+        DB::table('acuerdos_ia')->insert([
+            'recomendacion_ia' => $verificacion->recomendacion_ia,
+            'decision_admin' => $decisionAdmin,
+            'puntuacion_ia' => $verificacion->puntuacion_ia,
+            'modelo_ia' => $verificacion->modelo_ia,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private static function enviar(string $correo, $mensaje, string $descripcion): array

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\URL;
 
 /**
  * Verificación de identidad del proveedor: lectura de la cédula, coincidencia con el registro y,
@@ -85,7 +86,22 @@ class VerificacionProveedor extends Model
         return $this->belongsTo(Usuario::class, 'usuario_id', 'id');
     }
 
-    /** El administrador (o en el futuro la IA) toma la decisión final. */
+    /**
+     * Enlace firmado (relativo, 30 días) para que la app consulte el estado de la solicitud
+     * sin sesión. Solo devuelve el estado, nunca datos personales.
+     */
+    public function urlEstado(): string
+    {
+        return URL::temporarySignedRoute('verificacion.estado', now()->addDays(30), ['id' => $this->id], absolute: false);
+    }
+
+    /** Resumen del estado para la app: va en la respuesta del registro y del inicio de sesión bloqueado. */
+    public function resumenParaApp(): array
+    {
+        return ['estado' => $this->estado, 'url_estado' => $this->urlEstado()];
+    }
+
+    /** El administrador o la IA toma la decisión final. */
     public function decidir(string $estado, string $decision, ?string $decididoPor = null, ?string $nota = null): void
     {
         $this->update([

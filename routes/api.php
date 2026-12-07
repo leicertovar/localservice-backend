@@ -62,6 +62,10 @@ Route::group([
         Route::delete('/admin/usuarios/{id}',        [AuthController::class, 'eliminarUsuario']);
         // Rechazar verificación y eliminar solicitud de proveedor
         Route::post('/admin/rechazar-proveedor/{id}', [AuthController::class, 'rechazarProveedor']);
+        // Verificación con el agente de IA: casos por estado y volver a evaluar
+        Route::get('/admin/verificaciones', [\App\Http\Controllers\AdminVerificacionController::class, 'listar']);
+        Route::post('/admin/verificaciones/{id}/reevaluar', [\App\Http\Controllers\AdminVerificacionController::class, 'reevaluar'])
+            ->middleware('throttle:20,1');
         Route::get('/admin/estadisticas',            [AuthController::class, 'obtenerEstadisticas']);
         Route::get('/admin/proveedor/{id}/documento', [AuthController::class, 'verDocumentoProveedor']);
     });
@@ -156,3 +160,9 @@ Route::get('/documentos-verificacion/{documento}', [\App\Http\Controllers\Docume
 // Términos y Condiciones y Política de Tratamiento de Datos Personales (públicos)
 Route::get('/legal/{documento}', [\App\Http\Controllers\LegalController::class, 'mostrar'])
     ->whereIn('documento', ['terminos', 'privacidad']);
+
+// Estado de la solicitud del proveedor (app, sin sesión): enlace firmado que da el registro o el login
+Route::get('/verificacion/estado/{id}', [\App\Http\Controllers\EstadoVerificacionController::class, 'mostrar'])
+    ->name('verificacion.estado')
+    ->whereNumber('id')
+    ->middleware('throttle:60,1');

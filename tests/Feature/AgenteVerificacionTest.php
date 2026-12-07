@@ -257,3 +257,92 @@ it('envía los documentos sin dar al modelo los datos del registro', function ()
             && !str_contains($texto, 'Edgar');
     });
 });
+
+// ---------- Panel del administrador y estado para la app ----------
+
+function tokenAdmin(): string
+{
+    DB::table('roles')->insertOrIgnore(['id' => 3, 'nombre' => 'administrador', 'nombre_mostrar' => 'Administrador']);
+    $admin = Usuario::create([
+        'nombre' => 'Admin', 'email' => 'admin' . uniqid() . '@ejemplo.com',
+        'password' => 'Clave#Segura123', 'rol_id' => 3, 'esta_aprobado' => true,
+    ]);
+    return \Tymon\JWTAuth\Facades\JWTAuth::fromUser($admin);
+}
+
+it('lista los casos en revisión manual con puntaje, motivos y la comparación registro / teléfono / IA', function () {
+    config(['services.verificacion.modo' => 'sombra']);
+    Http::fake([URL_GEMINI => Http::response(respuestaGemini(analisisBueno(['cedula' => ['numero' => '1099999999']])))]);
+    $v = evaluarConJob(proveedorRegistrado());
+    // Como en el registro real, el perfil apunta al documento cifrado
+    $frente = \App\Models\DocumentoVerificacion::where('usuario_id', $v->usuario_id)->where('tipo', 'cedula_frente')->first();
+    $v->usuario->perfilProveedor->update(['doc_cedula' => 'cifrado:' . $frente->id]);
+
+    $r = $this->withToken(tokenAdmin())->getJson('/api/auth/admin/verificaciones?estado=revision_manual')->assertOk();
+
+    expect($r->json('modo'))->toBe('sombra')
+        ->and($r->json('conteos.revision_manual'))->toBe(1);
+    $caso = $r->json('verificaciones.0');
+    expect($caso['id'])->toBe($v->id)
+        ->and($caso['puntuacion_ia'])->not->toBeNull()
+        ->and($caso['motivos'])->not->toBeEmpty()
+        ->and($caso['comparacion']['registro']['numero'])->toBe('1023456789')
+        ->and($caso['comparacion']['telefono']['numero'])->toBe('1023456789')
+        ->and($caso['comparacion']['ia']['numero'])->toBe('1099999999')
+        ->and($caso['documentos']['cedula_frente'])->not->toBeNull();
+});
+
+it('solo el administrador ve las verificaciones', function () {
+    $v = proveedorRegistrado();
+    $this->withToken(\Tymon\JWTAuth\Facades\JWTAuth::fromUser($v->usuario))
+        ->getJson('/api/auth/admin/verificaciones')->assertForbidden();
+});
+
+it('vuelve a evaluar un caso y respeta la falta de autorización', function () {
+    config(['services.verificacion.modo' => 'sombra']);
+    Http::fake([URL_GEMINI => Http::response(respuestaGemini(analisisBueno()))]);
+    $token = tokenAdmin();
+
+    $v = proveedorRegistrado();
+    $this->withToken($token)->postJson("/api/auth/admin/verificaciones/{$v->id}/reevaluar")->assertStatus(202);
+    expect(EvaluacionIA::where('verificacion_id', $v->id)->count())->toBe(1);
+
+    $sinIa = proveedorRegistrado(false);
+    $this->withToken($token)->postJson("/api/auth/admin/verificaciones/{$sinIa->id}/reevaluar")->assertStatus(422);
+});
+
+it('mide el acuerdo entre la IA y el administrador, también cuando rechaza y elimina', function () {
+    config(['services.verificacion.modo' => 'sombra']);
+    Http::fake([URL_GEMINI => Http::response(respuestaGemini(analisisBueno()))]);
+    $token = tokenAdmin();
+
+    $aprobado = evaluarConJob(proveedorRegistrado());
+    $rechazado = evaluarConJob(proveedorRegistrado());
+    $this->withToken($token)->postJson("/api/auth/admin/aprobar-proveedor/{$aprobado->usuario_id}")->assertOk();
+    $this->withToken($token)->postJson("/api/auth/admin/rechazar-proveedor/{$rechazado->usuario_id}", ['nota' => 'Prueba'])->assertOk();
+
+    $acuerdo = $this->withToken($token)->getJson('/api/auth/admin/verificaciones')->json('acuerdo');
+    expect($acuerdo['total'])->toBe(2)
+        ->and($acuerdo['porcentaje'])->toEqual(50)
+        ->and($acuerdo['aprobados']['porcentaje'])->toEqual(100)
+        ->and($acuerdo['rechazados']['porcentaje'])->toEqual(0);
+});
+
+it('la app consulta el estado con el enlace firmado y nada más', function () {
+    $v = proveedorRegistrado();
+    $url = $v->urlEstado();
+
+    $this->getJson($url)->assertOk()
+        ->assertJson(['estado' => 'revision_manual', 'puede_iniciar_sesion' => false])
+        ->assertJsonMissingPath('usuario');
+    $this->getJson("/api/verificacion/estado/{$v->id}")->assertForbidden();
+    $this->getJson(str_replace("/estado/{$v->id}", '/estado/' . ($v->id + 1), $url))->assertForbidden();
+});
+
+it('el login de un proveedor no aprobado devuelve el enlace de su estado', function () {
+    $v = proveedorRegistrado();
+    $r = $this->postJson('/api/auth/login', ['email' => $v->usuario->email, 'password' => 'Clave#Segura123'])->assertForbidden();
+
+    expect($r->json('verificacion.estado'))->toBe('revision_manual');
+    $this->getJson($r->json('verificacion.url_estado'))->assertOk();
+});

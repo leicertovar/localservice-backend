@@ -169,6 +169,10 @@ class AuthController extends Controller
                 'esta_aprobado' => $usuario->esta_aprobado,
             ],
             'perfil_proveedor_creado' => $nombreRol === 'proveedor',
+            // La app muestra el estado de la solicitud (analizando, en revisión, verificado…)
+            'verificacion' => $nombreRol === 'proveedor'
+                ? VerificacionProveedor::firstWhere('usuario_id', $usuario->id)?->resumenParaApp()
+                : null,
             'perfil_cliente_creado' => $nombreRol === 'cliente',
             'notificacion_correo' => [
                 'enviado' => $correoEnviado,
@@ -211,7 +215,9 @@ class AuthController extends Controller
             }
             
             return response()->json([
-                'mensaje' => 'Su cuenta aún no ha sido aprobada por el administrador. Por favor, espere la verificación de sus documentos.'
+                'mensaje' => 'Su cuenta aún no ha sido aprobada por el administrador. Por favor, espere la verificación de sus documentos.',
+                // La app abre la pantalla de estado de la solicitud con este enlace
+                'verificacion' => VerificacionProveedor::firstWhere('usuario_id', $usuario->id)?->resumenParaApp(),
             ], 403);
         }
 
@@ -303,7 +309,9 @@ class AuthController extends Controller
         // 3. Mismo control de acceso que el login con contraseña
         if (!$usuario->esta_aprobado) {
             return response()->json([
-                'mensaje' => 'Su cuenta aún no ha sido aprobada por el administrador. Por favor, espere la verificación de sus documentos.'
+                'mensaje' => 'Su cuenta aún no ha sido aprobada por el administrador. Por favor, espere la verificación de sus documentos.',
+                // La app abre la pantalla de estado de la solicitud con este enlace
+                'verificacion' => VerificacionProveedor::firstWhere('usuario_id', $usuario->id)?->resumenParaApp(),
             ], 403);
         }
 
@@ -514,6 +522,9 @@ class AuthController extends Controller
         }
 
         $nota = $request->input('nota', null);
+
+        // Métrica de acuerdo IA/administrador (la cuenta se elimina enseguida)
+        DecisionesVerificacion::registrarAcuerdo(VerificacionProveedor::firstWhere('usuario_id', $usuario->id), VerificacionProveedor::RECHAZADO);
 
         // Guardar nota en el perfil antes de eliminar
         if ($usuario->perfilProveedor && $nota) {
