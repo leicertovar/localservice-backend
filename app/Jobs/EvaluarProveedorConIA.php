@@ -23,7 +23,7 @@ class EvaluarProveedorConIA implements ShouldQueue
 
     public int $tries = 3;
     // Hasta 2 modelos × 60 s cada uno, más la lectura de los documentos
-    public int $timeout = 300;
+    public int $timeout = 150; // 2 modelos × 60 s + margen; menor que retry_after de la cola (180)
 
     public function __construct(public int $verificacionId) {}
 
@@ -59,6 +59,12 @@ class EvaluarProveedorConIA implements ShouldQueue
             // Sin cola real (después de la respuesta) no hay reintentos: se resuelve ya
             $sinReintentos = $this->job === null || $this->attempts() >= $this->tries;
             if ($e->esTemporal() && !$sinReintentos) {
+                throw $e;
+            }
+            AgenteVerificacion::registrarFallo($verificacion, $e->getMessage());
+        } catch (\RuntimeException $e) {
+            // Documento ausente o imposible de descifrar: reintentar no lo arregla
+            if (!str_starts_with($e->getMessage(), 'Documento ')) {
                 throw $e;
             }
             AgenteVerificacion::registrarFallo($verificacion, $e->getMessage());

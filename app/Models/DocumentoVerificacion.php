@@ -11,10 +11,13 @@ class DocumentoVerificacion extends Model
 {
     protected $table = 'documentos_verificacion';
 
-    protected $fillable = ['usuario_id', 'tipo', 'ruta', 'mime', 'nombre_original', 'tamano', 'sha256'];
+    protected $fillable = ['usuario_id', 'tipo', 'ruta', 'contenido', 'mime', 'nombre_original', 'tamano', 'sha256'];
 
-    /** La ruta interna y la huella no salen de la API. */
-    protected $hidden = ['ruta', 'sha256'];
+    /** El contenido cifrado, la ruta interna y la huella no salen de la API. */
+    protected $hidden = ['ruta', 'contenido', 'sha256'];
+
+    /** Columnas sin el contenido (que pesa megas), para listar o armar enlaces. */
+    public const LIGERAS = ['id', 'usuario_id', 'tipo', 'ruta', 'mime', 'nombre_original', 'tamano', 'sha256', 'created_at', 'updated_at'];
 
     public function usuario(): BelongsTo
     {

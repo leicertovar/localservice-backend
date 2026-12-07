@@ -56,7 +56,7 @@ class PerfilProveedor extends Model
         if (!$valor || !str_starts_with($valor, 'cifrado:')) {
             return $valor;
         }
-        return DocumentoVerificacion::find((int) substr($valor, 8))?->urlFirmada();
+        return DocumentoVerificacion::select(DocumentoVerificacion::LIGERAS)->find((int) substr($valor, 8))?->urlFirmada();
     }
 
     public function getDocCedulaAttribute($valor): ?string
@@ -82,7 +82,7 @@ class PerfilProveedor extends Model
     /** Reverso de la cédula escaneado en la app (el registro web lo envía junto con el frente). */
     public function getDocCedulaReversoAttribute(): ?string
     {
-        return DocumentoVerificacion::where('usuario_id', $this->usuario_id)->where('tipo', 'cedula_reverso')->latest('id')->first()?->urlFirmada();
+        return DocumentoVerificacion::select(DocumentoVerificacion::LIGERAS)->where('usuario_id', $this->usuario_id)->where('tipo', 'cedula_reverso')->latest('id')->first()?->urlFirmada();
     }
 
     /**

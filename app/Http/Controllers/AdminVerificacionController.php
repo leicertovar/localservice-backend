@@ -112,7 +112,8 @@ class AdminVerificacionController extends Controller
             'modelo_ia' => $v->modelo_ia,
             'evaluado_ia_en' => $v->evaluado_ia_en?->toIso8601String(),
             'intentos_ia' => $v->intentos_ia,
-            'error_ia' => $v->error_ia ? 'La IA no pudo evaluar los documentos.' : null,
+            'error_ia' => $v->error_ia ? mb_substr($v->error_ia, 0, 300) : null,
+            'error_ayuda' => $v->error_ia ? self::explicarError($v->error_ia) : null,
             'porcentaje_coincidencia' => $v->porcentaje_coincidencia,
             'comparacion' => [
                 'registro' => ['nombre' => $v->nombre_registro, 'numero' => $v->numero_documento],
@@ -134,6 +135,31 @@ class AdminVerificacionController extends Controller
                 'diploma' => $perfil?->doc_diploma,
             ],
         ];
+    }
+
+    /** Traduce el error técnico de la IA a la causa probable y qué hacer. */
+    public static function explicarError(string $error): string
+    {
+        $e = mb_strtolower($error);
+        return match (true) {
+            str_contains($e, 'documento no encontrado') =>
+                'El proceso que evalúa (worker) no encuentra los archivos. En Railway el worker debe correr en el mismo servicio que recibe los registros, o los documentos deben guardarse en un almacenamiento compartido. Los redeploys también borran el disco si no hay un volumen.',
+            str_contains($e, 'documento ilegible'), str_contains($e, 'mac is invalid') =>
+                'Los documentos no se pueden descifrar: el worker usa una APP_KEY distinta a la del backend. Copia la misma APP_KEY en ambos servicios.',
+            str_contains($e, 'no hay claves'), str_contains($e, 'sin claves') =>
+                'Faltan las claves de Gemini (GEMINI_API_KEY) en el servicio que procesa la cola.',
+            str_contains($e, '401'), str_contains($e, '403'), str_contains($e, 'api key') =>
+                'Google rechazó la clave de Gemini: revisa que sea válida y que la API esté habilitada.',
+            str_contains($e, '429'), str_contains($e, 'quota'), str_contains($e, 'cuota'), str_contains($e, 'en pausa') =>
+                'Se agotó la cuota de Gemini en todas las claves. Espera o agrega la segunda clave.',
+            str_contains($e, '503'), str_contains($e, '500'), str_contains($e, 'overloaded'), str_contains($e, 'demand') =>
+                'Gemini estaba saturado. Usa "Volver a evaluar" en unos minutos.',
+            str_contains($e, 'timed out'), str_contains($e, 'timeout'), str_contains($e, 'tiempo'), str_contains($e, 'too many times') =>
+                'La llamada tardó demasiado. Usa "Volver a evaluar"; si se repite, revisa el tamaño de los archivos.',
+            str_contains($e, '404'), str_contains($e, 'not found') =>
+                'El modelo configurado no existe para esta cuenta: revisa GEMINI_MODELO y GEMINI_MODELOS_RESPALDO.',
+            default => 'Revisa los logs del worker. Puedes correr "php artisan verificacion:diagnostico" en el servicio que procesa la cola.',
+        };
     }
 
     private function conteos(): array
