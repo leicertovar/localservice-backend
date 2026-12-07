@@ -10,7 +10,7 @@ namespace App\Services;
  *  - Nombre (50 %): qué tanto de lo que escribió la persona aparece en la cédula (75 %) y qué
  *    tanto del nombre completo de la cédula escribió (25 %). Así "Edgar García" frente a
  *    "EDGAR ANDRÉS GARCÍA LÓPEZ" puntúa alto, pero un nombre inventado no.
- *    Se toleran tildes y un error de una letra en palabras de 5 o más letras.
+ *    Se toleran tildes, un error de una letra en palabras de 5 o más letras y nombres unidos por el OCR.
  */
 class ComparadorIdentidad
 {
@@ -66,6 +66,8 @@ class ComparadorIdentidad
         foreach ($lista as $otra) {
             if ($palabra === $otra) return true;
             if (strlen($palabra) >= 5 && strlen($otra) >= 5 && levenshtein($palabra, $otra) <= 1) return true;
+            // El OCR a veces une dos nombres ("EDGARKSTIVEN"): una palabra de 4+ letras contenida en otra cuenta
+            if (strlen($palabra) >= 4 && strlen($otra) > strlen($palabra) && str_contains($otra, $palabra)) return true;
         }
         return false;
     }
