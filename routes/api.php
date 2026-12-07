@@ -113,6 +113,8 @@ Route::middleware('auth:api')->group(function () {
 
     // Notificaciones
     Route::get('/notificaciones', [NotificacionController::class, 'listar']);
+    // Aceptar la versión vigente de los términos y la política de datos
+    Route::post('/legal/aceptar', [\App\Http\Controllers\LegalController::class, 'aceptar']);
     // Teléfonos que reciben notificaciones push (Firebase)
     Route::post('/dispositivos', [\App\Http\Controllers\DispositivoPushController::class, 'registrar']);
     Route::delete('/dispositivos', [\App\Http\Controllers\DispositivoPushController::class, 'eliminar']);
@@ -150,3 +152,7 @@ Route::middleware('auth:api')->group(function () {
 Route::get('/documentos-verificacion/{documento}', [\App\Http\Controllers\DocumentoVerificacionController::class, 'ver'])
     ->name('documentos.ver')
     ->middleware(['signed:relative', 'throttle:60,1']);
+
+// Términos y Condiciones y Política de Tratamiento de Datos Personales (públicos)
+Route::get('/legal/{documento}', [\App\Http\Controllers\LegalController::class, 'mostrar'])
+    ->whereIn('documento', ['terminos', 'privacidad']);

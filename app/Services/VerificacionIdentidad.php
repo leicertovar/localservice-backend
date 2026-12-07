@@ -58,6 +58,9 @@ class VerificacionIdentidad
             'datos_extraidos' => $leidos,
             'porcentaje_coincidencia' => $porcentaje,
             'detalle_coincidencia' => $detalle,
+            // Sin autorización, la verificación la hace una persona (Política de datos, sección 6)
+            'autoriza_ia' => $request->boolean('autoriza_analisis_ia'),
+            'consentimiento_ia_en' => $request->boolean('autoriza_analisis_ia') ? now() : null,
         ]);
 
         $ref = fn (?string $tipo) => $tipo && isset($documentos[$tipo]) ? 'cifrado:' . $documentos[$tipo]->id : null;

@@ -40,6 +40,8 @@ class VerificacionProveedor extends Model
         'decidido_por',
         'decidido_en',
         'nota',
+        'autoriza_ia',
+        'consentimiento_ia_en',
     ];
 
     protected function casts(): array
@@ -54,6 +56,8 @@ class VerificacionProveedor extends Model
             'puntuacion_ia' => 'float',
             'evaluado_ia_en' => 'datetime',
             'decidido_en' => 'datetime',
+            'autoriza_ia' => 'boolean',
+            'consentimiento_ia_en' => 'datetime',
         ];
     }
 

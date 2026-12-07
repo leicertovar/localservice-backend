@@ -15,6 +15,8 @@ use App\Models\Rol;
 use App\Models\PerfilCliente;
 use App\Models\PerfilProveedor;
 use App\Models\VerificacionProveedor;
+use App\Models\Consentimiento;
+use App\Services\DocumentosLegales;
 use App\Services\VerificacionIdentidad;
 use App\Models\SesionMovil;
 use App\Mail\ProveedorRegistradoMail;
@@ -60,6 +62,14 @@ class AuthController extends Controller
             'longitud' => 'nullable|numeric|between:-180,180|required_with:latitud',
             'barrios_cobertura' => 'nullable|array|max:30',
             'barrios_cobertura.*' => 'string|max:100',
+            // Ley 1581 de 2012: aceptación de términos y política (todos) y autorización expresa
+            // para los datos sensibles de los documentos (proveedores). La IA es opcional.
+            'acepta_terminos' => 'accepted',
+            'autoriza_datos_sensibles' => 'accepted_if:rol,proveedor',
+            'autoriza_analisis_ia' => 'nullable|boolean',
+        ], [
+            'acepta_terminos.accepted' => 'Debes aceptar los términos y la política de privacidad.',
+            'autoriza_datos_sensibles.accepted_if' => 'Debes autorizar el tratamiento de tus documentos para verificar tu identidad.',
         ]);
 
         // El proveedor debe enviar la cédula: escaneada por ambos lados (app) o en un archivo (web)
@@ -93,6 +103,14 @@ class AuthController extends Controller
             'rol_id' => $rolId,
             'esta_aprobado' => $estaAprobado,
         ]);
+
+        // Prueba de la autorización del titular (Ley 1581 de 2012)
+        Consentimiento::registrar($usuario, 'terminos', true, 'registro', $request);
+        Consentimiento::registrar($usuario, 'privacidad', true, 'registro', $request);
+        if ($nombreRol === 'proveedor') {
+            Consentimiento::registrar($usuario, 'datos_sensibles', true, 'registro', $request);
+            Consentimiento::registrar($usuario, 'analisis_ia', $request->boolean('autoriza_analisis_ia'), 'registro', $request);
+        }
 
         $correoEnviado = false;
         $errorCorreo = null;
@@ -211,6 +229,8 @@ class AuthController extends Controller
                 'email' => $usuario->email,
                 'rol' => $usuario->rol ? $usuario->rol->nombre : null,
                 'esta_aprobado' => $usuario->esta_aprobado,
+                // Términos o política sin aceptar (versión nueva o cuenta creada con Google)
+                'legal_pendiente' => DocumentosLegales::pendientes($usuario),
             ],
             'token_acceso' => $token,
             'tipo_token' => 'bearer',
@@ -300,6 +320,8 @@ class AuthController extends Controller
                 'email' => $usuario->email,
                 'rol' => $usuario->rol ? $usuario->rol->nombre : null,
                 'esta_aprobado' => $usuario->esta_aprobado,
+                // Términos o política sin aceptar (versión nueva o cuenta creada con Google)
+                'legal_pendiente' => DocumentosLegales::pendientes($usuario),
             ],
             'token_acceso' => $token,
             'tipo_token' => 'bearer',
@@ -445,6 +467,8 @@ class AuthController extends Controller
 
         // Cargar las relaciones relacionales de perfiles en español
         $usuario->load(['rol', 'perfilCliente', 'perfilProveedor']);
+        // Términos o política sin aceptar: la web y la app piden aceptarlos al entrar
+        $usuario->setAttribute('legal_pendiente', DocumentosLegales::pendientes($usuario));
         return response()->json($usuario);
     }
 
