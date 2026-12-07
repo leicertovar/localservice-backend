@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Verificación de identidad del proveedor: lectura de la cédula, coincidencia con el registro y,
@@ -13,11 +14,11 @@ class VerificacionProveedor extends Model
 {
     protected $table = 'verificaciones_proveedor';
 
-    /** Estados del flujo. */
-    public const PENDIENTE_IA = 'pendiente_ia';
-    public const REVISION_ADMIN = 'revision_admin';
-    public const APROBADA = 'aprobada';
-    public const RECHAZADA = 'rechazada';
+    /** Estados del flujo (historia de usuario del agente de IA). */
+    public const PENDIENTE = 'pendiente';             // esperando a la IA
+    public const VERIFICADO = 'verificado';
+    public const REVISION_MANUAL = 'revision_manual'; // la decide una persona
+    public const RECHAZADO = 'rechazado';             // la cuenta queda bloqueada (no se elimina)
 
     /** La huella no sale de la API. */
     protected $hidden = ['numero_documento_hash'];
@@ -42,6 +43,10 @@ class VerificacionProveedor extends Model
         'nota',
         'autoriza_ia',
         'consentimiento_ia_en',
+        'motivos',
+        'recomendacion_ia',
+        'intentos_ia',
+        'error_ia',
     ];
 
     protected function casts(): array
@@ -51,7 +56,9 @@ class VerificacionProveedor extends Model
             'numero_documento' => 'encrypted',
             'datos_extraidos' => 'encrypted:array',
             'detalle_coincidencia' => 'array',
-            'analisis_ia' => 'array',
+            // Respuesta de Gemini: trae nombres y números leídos de los documentos
+            'analisis_ia' => 'encrypted:array',
+            'motivos' => 'array',
             'porcentaje_coincidencia' => 'float',
             'puntuacion_ia' => 'float',
             'evaluado_ia_en' => 'datetime',
@@ -66,6 +73,11 @@ class VerificacionProveedor extends Model
     {
         $limpio = preg_replace('/\D/', '', (string) $numero);
         return $limpio ? hash_hmac('sha256', $limpio, (string) config('app.key')) : null;
+    }
+
+    public function evaluaciones(): HasMany
+    {
+        return $this->hasMany(EvaluacionIA::class, 'verificacion_id');
     }
 
     public function usuario(): BelongsTo

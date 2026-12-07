@@ -74,7 +74,7 @@ class CifrarDocumentos extends Command
                 if ($perfil->usuario && !VerificacionProveedor::where('usuario_id', $perfil->usuario_id)->exists()) {
                     VerificacionProveedor::create([
                         'usuario_id' => $perfil->usuario_id,
-                        'estado' => $perfil->usuario->esta_aprobado ? VerificacionProveedor::APROBADA : VerificacionProveedor::REVISION_ADMIN,
+                        'estado' => $perfil->usuario->esta_aprobado ? VerificacionProveedor::VERIFICADO : VerificacionProveedor::REVISION_MANUAL,
                         'decision' => $perfil->usuario->esta_aprobado ? 'admin' : null,
                         'nombre_registro' => trim($perfil->usuario->nombre . ' ' . $perfil->usuario->apellido),
                         'metodo_extraccion' => 'ninguna',

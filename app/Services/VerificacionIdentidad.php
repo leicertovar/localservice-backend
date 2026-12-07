@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Usuario;
+use App\Jobs\EvaluarProveedorConIA;
 use App\Models\VerificacionProveedor;
+use App\Services\VerificacionIA\AgenteVerificacion;
 use Illuminate\Http\Request;
 
 /**
@@ -47,10 +49,11 @@ class VerificacionIdentidad
                 ->exists();
         }
 
-        VerificacionProveedor::create([
+        $autorizaIa = $request->boolean('autoriza_analisis_ia');
+        $verificacion = VerificacionProveedor::create([
             'usuario_id' => $usuario->id,
-            // Sin el agente de IA, todas las solicitudes las revisa el administrador
-            'estado' => VerificacionProveedor::REVISION_ADMIN,
+            // Sin IA (o en modo sombra) la decide el administrador; en automático espera a la IA
+            'estado' => VerificacionProveedor::REVISION_MANUAL,
             'numero_documento' => $numero,
             'numero_documento_hash' => $huella,
             'nombre_registro' => $nombreRegistro,
@@ -59,9 +62,17 @@ class VerificacionIdentidad
             'porcentaje_coincidencia' => $porcentaje,
             'detalle_coincidencia' => $detalle,
             // Sin autorización, la verificación la hace una persona (Política de datos, sección 6)
-            'autoriza_ia' => $request->boolean('autoriza_analisis_ia'),
-            'consentimiento_ia_en' => $request->boolean('autoriza_analisis_ia') ? now() : null,
+            'autoriza_ia' => $autorizaIa,
+            'consentimiento_ia_en' => $autorizaIa ? now() : null,
         ]);
+
+        // Agente de IA (Gemini) en segundo plano, solo si el proveedor lo autorizó
+        if (AgenteVerificacion::aplica($verificacion)) {
+            if (AgenteVerificacion::modo() === AgenteVerificacion::MODO_AUTOMATICO) {
+                $verificacion->update(['estado' => VerificacionProveedor::PENDIENTE]);
+            }
+            EvaluarProveedorConIA::encolar($verificacion);
+        }
 
         $ref = fn (?string $tipo) => $tipo && isset($documentos[$tipo]) ? 'cifrado:' . $documentos[$tipo]->id : null;
         return [

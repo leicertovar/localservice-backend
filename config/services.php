@@ -51,8 +51,24 @@ return [
     'verificacion' => [
         'umbral_aprobacion' => (float) env('VERIFICACION_UMBRAL_APROBACION', 85),
         'umbral_revision' => (float) env('VERIFICACION_UMBRAL_REVISION', 50),
-        'gemini_api_key' => env('GEMINI_API_KEY'),
-        'gemini_modelo' => env('GEMINI_MODELO'),
+        // apagado = sin IA (como antes) · sombra = la IA evalúa y el administrador decide todo ·
+        // automatico = la IA decide (los rechazos solo si VERIFICACION_RECHAZO_AUTOMATICO=true)
+        'modo' => env('VERIFICACION_MODO', 'sombra'),
+        'rechazo_automatico' => (bool) env('VERIFICACION_RECHAZO_AUTOMATICO', false),
+    ],
+
+    // Gemini (agente de verificación). Las llamadas rotan entre las claves configuradas y, si una
+    // se queda sin cuota o falla, se reintenta con la siguiente. Ver App\Services\VerificacionIA\ClienteGemini.
+    'gemini' => [
+        'claves' => array_values(array_unique(array_filter(array_map('trim', [
+            env('GEMINI_API_KEY'),
+            env('GEMINI_API_KEY_2'),
+            ...explode(',', (string) env('GEMINI_API_KEYS', '')),
+        ])))),
+        'modelo' => env('GEMINI_MODELO') ?: 'gemini-3.8-flash',
+        // Si el principal está saturado o retirado, se usan estos en orden (separados por comas)
+        'respaldos' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_MODELOS_RESPALDO', 'gemini-3.5-flash'))))),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 60),
     ],
 
     // Notificaciones push (Firebase Cloud Messaging). Ver App\Services\PushFirebase.

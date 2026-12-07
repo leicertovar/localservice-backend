@@ -17,6 +17,7 @@ use App\Models\PerfilProveedor;
 use App\Models\VerificacionProveedor;
 use App\Models\Consentimiento;
 use App\Services\DocumentosLegales;
+use App\Services\DecisionesVerificacion;
 use App\Services\VerificacionIdentidad;
 use App\Models\SesionMovil;
 use App\Mail\ProveedorRegistradoMail;
@@ -384,32 +385,11 @@ class AuthController extends Controller
             ], 400);
         }
 
-        // 5. Realizar el cambio de estatus de aprobación
-        $usuario->esta_aprobado = true;
-        $usuario->save();
-
-        // La decisión queda registrada en la verificación (más adelante también la tomará la IA)
-        VerificacionProveedor::firstWhere('usuario_id', $usuario->id)
-            ?->decidir(VerificacionProveedor::APROBADA, 'admin', $administrador->id);
-
-        // 6. Activar la marca de verificación en su perfil público de proveedor
-        if ($usuario->perfilProveedor) {
-            $usuario->perfilProveedor->esta_verificado = true;
-            $usuario->perfilProveedor->save();
-        }
-
-        $correoEnviado = false;
-        $errorCorreo = null;
-
-        // 7. Despachar correo electrónico de confirmación con Gmail SMTP
-        try {
-            Mail::to($usuario->email)->send(new ProveedorAprobadoMail($usuario));
-            $correoEnviado = true;
-        } catch (\Exception $e) {
-            // Registrar error de SMTP para mantenimiento técnico
-            Log::error('Fallo al despachar correo de proveedor aprobado: ' . $e->getMessage());
-            $errorCorreo = $e->getMessage();
-        }
+        // 5. Activar la cuenta y la insignia, registrar la decisión y enviar el correo
+        //    (lo mismo que hace el agente de IA cuando verifica solo)
+        $correo = DecisionesVerificacion::aprobar($usuario, 'admin', $administrador->id);
+        $correoEnviado = $correo['enviado'];
+        $errorCorreo = $correo['error'];
 
         return response()->json([
             'mensaje' => 'Proveedor aprobado con éxito y cuenta activada de forma correcta.',
