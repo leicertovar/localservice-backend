@@ -31,6 +31,34 @@ class EstadoVerificacionController extends Controller
             'puede_iniciar_sesion' => $aprobado,
             'correo_soporte' => config('legal.correo'),
             'actualizado_en' => $verificacion->updated_at?->toIso8601String(),
+            // Figma P13: puntaje de confianza y comprobaciones generales, solo cuando la IA ya evaluó
+            'puntuacion' => $this->evaluada($verificacion) ? (int) round((float) $verificacion->puntuacion_ia) : null,
+            'comprobaciones' => $this->evaluada($verificacion) ? $this->comprobaciones($verificacion->motivos ?? []) : [],
         ]);
+    }
+
+    private function evaluada(VerificacionProveedor $v): bool
+    {
+        return $v->autoriza_ia && $v->puntuacion_ia !== null && $v->estado !== VerificacionProveedor::PENDIENTE;
+    }
+
+    /**
+     * Agrupa los motivos internos en cuatro comprobaciones generales. A propósito no se dice cuál
+     * motivo exacto falló, para no orientar a quien intente pasar documentos falsos.
+     */
+    private function comprobaciones(array $motivos): array
+    {
+        $codigos = collect($motivos)->filter(fn ($m) => ($m['gravedad'] ?? 'baja') !== 'baja')->pluck('codigo');
+        $grupos = [
+            'Documento legible y auténtico' => ['no_es_cedula', 'cedula_ilegible', 'frente_reverso_distintos', 'alteracion_cedula'],
+            'Datos coinciden con el registro' => ['numero_no_coincide', 'numero_no_legible', 'nombre_no_coincide', 'lectura_telefono_distinta'],
+            'RUT y diploma a tu nombre' => ['rut_invalido', 'rut_otra_persona', 'diploma_invalido', 'diploma_otra_persona'],
+            'Sin registros duplicados' => ['cedula_en_otra_cuenta', 'documento_repetido'],
+        ];
+
+        return collect($grupos)
+            ->map(fn ($lista, $texto) => ['texto' => $texto, 'ok' => $codigos->intersect($lista)->isEmpty()])
+            ->values()
+            ->all();
     }
 }

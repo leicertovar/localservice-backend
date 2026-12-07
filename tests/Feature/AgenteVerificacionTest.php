@@ -346,3 +346,16 @@ it('el login de un proveedor no aprobado devuelve el enlace de su estado', funct
     expect($r->json('verificacion.estado'))->toBe('revision_manual');
     $this->getJson($r->json('verificacion.url_estado'))->assertOk();
 });
+
+it('el estado para la app trae el puntaje y comprobaciones generales tras la evaluación', function () {
+    config(['services.verificacion.modo' => 'sombra']);
+    Http::fake([URL_GEMINI => Http::response(respuestaGemini(analisisBueno(['cedula' => ['numero' => '1099999999']])))]);
+    $v = evaluarConJob(proveedorRegistrado());
+
+    $r = $this->getJson($v->urlEstado())->assertOk();
+    expect($r->json('puntuacion'))->toBeInt()
+        ->and($r->json('comprobaciones'))->toHaveCount(4)
+        ->and(collect($r->json('comprobaciones'))->firstWhere('texto', 'Datos coinciden con el registro')['ok'])->toBeFalse()
+        ->and(collect($r->json('comprobaciones'))->firstWhere('texto', 'Sin registros duplicados')['ok'])->toBeTrue()
+        ->and($r->json())->not->toHaveKey('motivos');
+});
