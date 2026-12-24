@@ -65,6 +65,8 @@ class ServicioController extends Controller
             'tipo_cobro' => 'nullable|in:fijo,hora',
         ]);
 
+        \App\Services\Planes::exigirCupo($usuario->id, 'max_servicios', Servicio::where('usuario_id', $usuario->id)->count(), 'servicios');
+
         // Crear servicio
         $servicio = Servicio::create([
             'usuario_id' => $usuario->id,
