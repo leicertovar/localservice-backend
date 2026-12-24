@@ -76,6 +76,12 @@ class SolicitudServicio extends Model
         return $this->hasOne(Resena::class, 'solicitud_id', 'id');
     }
 
+    /** Pago protegido del servicio (demostración), si el cliente ya pagó. */
+    public function pago(): HasOne
+    {
+        return $this->hasOne(Pago::class, 'solicitud_id', 'id');
+    }
+
     /**
      * Historial de estados, del más antiguo al más reciente (línea de tiempo).
      */

@@ -12,6 +12,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use App\Models\PerfilProveedor;
 use App\Support\ZonaAtencion;
+use App\Models\CitaRecurrente;
+use App\Services\AcuerdoJusto;
+use App\Services\PagosProtegidos;
+use Illuminate\Support\Facades\DB;
 
 class SolicitudServicioController extends Controller
 {
@@ -47,6 +51,8 @@ class SolicitudServicioController extends Controller
             'telefono' => 'required|string|min:7|max:30',
             'latitud' => 'nullable|numeric|between:-90,90',
             'longitud' => 'nullable|numeric|between:-180,180',
+            // "Repetir cada 15 días"
+            'repetir_cada_dias' => 'nullable|integer|between:7,120',
         ], [
             'fecha.required' => 'Elige la fecha en que necesitas el servicio.',
             'fecha.after_or_equal' => 'La fecha no puede ser anterior a hoy.',
@@ -63,7 +69,7 @@ class SolicitudServicioController extends Controller
         // El proveedor debe existir, estar aprobado y con la cuenta activa
         $proveedor = Usuario::find($datosValidados['proveedor_id']);
         if (!$proveedor || $proveedor->rol_id !== 2 || !$proveedor->esta_aprobado
-            || $proveedor->desactivado_en || $proveedor->eliminado_en) {
+            || $proveedor->desactivado_en || $proveedor->eliminado_en || AcuerdoJusto::suspendido($proveedor->id)) {
             return response()->json(['mensaje' => 'Este proveedor no está disponible en este momento.'], 422);
         }
 
@@ -97,6 +103,14 @@ class SolicitudServicioController extends Controller
         ]);
 
         $solicitud->eventos()->create(['estado' => 'pendiente', 'actor_id' => $cliente->id]);
+
+        if (!empty($datosValidados['repetir_cada_dias'])) {
+            CitaRecurrente::updateOrCreate(
+                ['cliente_id' => $cliente->id, 'proveedor_id' => $proveedor->id, 'servicio_id' => $solicitud->servicio_id],
+                ['solicitud_origen_id' => $solicitud->id, 'cada_dias' => $datosValidados['repetir_cada_dias'], 'activa' => true,
+                    'proxima_fecha' => Carbon::parse($solicitud->fecha)->addDays((int) $datosValidados['repetir_cada_dias'])]
+            );
+        }
 
         // Avisar al proveedor de la nueva solicitud (y si queda fuera de su radio)
         $zona = ZonaAtencion::evaluar($proveedor->perfilProveedor, $solicitud->latitud, $solicitud->longitud);
@@ -140,13 +154,18 @@ class SolicitudServicioController extends Controller
 
         // Obtener solicitudes
         $solicitudes = SolicitudServicio::where('proveedor_id', $proveedor->id)
-            ->with(['cliente:id,nombre,apellido,telefono', 'servicio', 'eventos'])
+            ->with(['cliente:id,nombre,apellido,telefono', 'servicio', 'eventos', 'pago'])
             ->orderBy('created_at', 'desc')
             ->get();
 
         // ¿Cada solicitud está dentro del radio de atención del proveedor?
         $perfil = $proveedor->perfilProveedor;
-        $solicitudes->each(fn ($s) => $s->setAttribute('zona_atencion', ZonaAtencion::evaluar($perfil, $s->latitud, $s->longitud)));
+        $repiten = CitaRecurrente::where('proveedor_id', $proveedor->id)->where('activa', true)->get()->keyBy(fn ($c) => "{$c->cliente_id}:{$c->servicio_id}");
+        $solicitudes->each(function ($s) use ($perfil, $repiten) {
+            $s->setAttribute('zona_atencion', ZonaAtencion::evaluar($perfil, $s->latitud, $s->longitud));
+            $s->setAttribute('repetir_cada_dias', $repiten->get("{$s->cliente_id}:{$s->servicio_id}")?->cada_dias);
+            self::cuidarDatos($s);
+        });
 
         return response()->json($solicitudes);
     }
@@ -170,9 +189,10 @@ class SolicitudServicioController extends Controller
         // Obtener solicitudes
         // "resena" indica si el cliente ya calificó el servicio (una calificación por servicio)
         $solicitudes = SolicitudServicio::where('cliente_id', $cliente->id)
-            ->with(['proveedor:id,nombre,apellido,telefono', 'proveedor.perfilProveedor:id,usuario_id,categoria_servicio,foto_perfil', 'servicio', 'resena:id,solicitud_id,calificacion', 'eventos'])
+            ->with(['proveedor:id,nombre,apellido,telefono', 'proveedor.perfilProveedor:id,usuario_id,categoria_servicio,foto_perfil', 'servicio', 'resena:id,solicitud_id,calificacion', 'eventos', 'pago'])
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->each(fn ($s) => self::cuidarDatos($s, true));
 
         return response()->json($solicitudes);
     }
@@ -199,6 +219,7 @@ class SolicitudServicioController extends Controller
             'servicio',
             'resena:id,solicitud_id,calificacion',
             'eventos',
+            'pago',
         ]);
 
         $solicitud->setAttribute('zona_atencion', ZonaAtencion::evaluar(
@@ -206,6 +227,7 @@ class SolicitudServicioController extends Controller
             $solicitud->latitud,
             $solicitud->longitud
         ));
+        self::cuidarDatos($solicitud, $solicitud->cliente_id === $usuario->id);
 
         return response()->json($solicitud);
     }
@@ -242,7 +264,7 @@ class SolicitudServicioController extends Controller
 
         return response()->json([
             'mensaje' => $actualizada ? 'Cotización actualizada.' : 'Cotización enviada con éxito.',
-            'solicitud' => $solicitud->fresh(),
+            'solicitud' => self::cuidada($solicitud->fresh()),
         ]);
     }
 
@@ -339,7 +361,7 @@ class SolicitudServicioController extends Controller
             "solicitud:{$solicitud->id}"
         );
 
-        return response()->json(['mensaje' => 'Solicitud rechazada.', 'solicitud' => $solicitud->fresh()]);
+        return response()->json(['mensaje' => 'Solicitud rechazada.', 'solicitud' => self::cuidada($solicitud->fresh())]);
     }
 
     /**
@@ -483,6 +505,7 @@ class SolicitudServicioController extends Controller
             $solicitud->update([
                 'confirmacion_cliente' => 'aceptado',
             ]);
+            PagosProtegidos::liberar($solicitud->pago);
 
             Notificacion::crear(
                 $solicitud->proveedor_id,
@@ -606,6 +629,11 @@ class SolicitudServicioController extends Controller
             'confirmacion_cliente' => $datos['resolucion'] === 'aprobado' ? 'aceptado' : 'rechazado',
         ]);
 
+        // El pago protegido sigue la decisión: se entrega al proveedor o vuelve al cliente
+        $datos['resolucion'] === 'aprobado'
+            ? PagosProtegidos::liberar($solicitud->pago)
+            : PagosProtegidos::reembolsar($solicitud->pago);
+
         // Notificar al proveedor
         Notificacion::crear(
             $solicitud->proveedor_id,
@@ -668,6 +696,49 @@ class SolicitudServicioController extends Controller
         'rechazada' => 'rechazada',
         'cancelada' => 'cancelada',
     ];
+
+    /**
+     * Antes del trato, el proveedor no ve el teléfono ni la dirección exacta del cliente, ni el cliente
+     * el teléfono del proveedor. El código de cierre solo lo ve el cliente.
+     */
+    private static function cuidarDatos(SolicitudServicio $s, bool $esCliente = false): void
+    {
+        $hayTrato = in_array($s->estado, ['aceptada', 'en_curso', 'completada'], true);
+        if ($esCliente) {
+            $s->pago?->makeVisible('codigo_cierre');
+            if (!$hayTrato && $s->proveedor) {
+                $s->proveedor->telefono = null;
+            }
+
+            return;
+        }
+        $s->setAttribute('contacto_oculto', !$hayTrato);
+        if (!$hayTrato) {
+            $s->telefono = null;
+            $s->direccion = self::zonaDe($s->direccion);
+            if ($s->cliente) {
+                $s->cliente->telefono = null;
+            }
+            // Punto aproximado (unos 100 m): alcanza para el mapa y la distancia
+            $s->latitud = $s->latitud === null ? null : round((float) $s->latitud, 3);
+            $s->longitud = $s->longitud === null ? null : round((float) $s->longitud, 3);
+        }
+    }
+
+    private static function cuidada(SolicitudServicio $s): SolicitudServicio
+    {
+        self::cuidarDatos($s);
+
+        return $s;
+    }
+
+    /** "Calle 2 #5-40, El Cristal" → "El Cristal". */
+    private static function zonaDe(?string $direccion): string
+    {
+        $partes = array_values(array_filter(array_map('trim', explode(',', (string) $direccion))));
+
+        return count($partes) > 1 ? implode(', ', array_slice($partes, 1)) : 'Dirección visible al aceptar';
+    }
 
     /** Solicitud en la que el usuario participa como cliente o como proveedor. */
     private function buscarDeUsuario($id, $usuario): ?SolicitudServicio
@@ -734,7 +805,10 @@ class SolicitudServicioController extends Controller
         if (!$motivo && $solicitud->estado === 'cotizado') {
             $motivo = 'Rechazó la cotización';
         }
-        $solicitud->cambiarEstado('cancelada', $cliente->id, [], $motivo);
+        DB::transaction(function () use ($solicitud, $cliente, $motivo) {
+            $solicitud->cambiarEstado('cancelada', $cliente->id, [], $motivo);
+            PagosProtegidos::reembolsar($solicitud->pago);
+        });
 
         Notificacion::crear(
             $solicitud->proveedor_id,
@@ -801,10 +875,14 @@ class SolicitudServicioController extends Controller
                 'servicio',
                 'resena:id,solicitud_id,calificacion',
                 'eventos',
+                'pago',
             ])
             ->orderByDesc('fecha')
             ->orderByDesc('id');
 
-        return response()->json($consulta->paginate($datos['por_pagina'] ?? 10));
+        $pagina = $consulta->paginate($datos['por_pagina'] ?? 10);
+        $pagina->getCollection()->each(fn ($s) => self::cuidarDatos($s, $s->cliente_id === $usuario->id));
+
+        return response()->json($pagina);
     }
 }

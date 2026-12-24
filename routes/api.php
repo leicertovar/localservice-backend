@@ -8,6 +8,14 @@ use App\Http\Controllers\MensajeController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\SesionMovilController;
+use App\Http\Controllers\AcuerdoController;
+use App\Http\Controllers\CitaRecurrenteController;
+use App\Http\Controllers\FacturaController;
+use App\Http\Controllers\NegocioController;
+use App\Http\Controllers\PagoController;
+use App\Http\Controllers\PedidoController;
+use App\Http\Controllers\PlanController;
+use App\Http\Controllers\ProductoController;
 
 // Ruta básica para verificar el funcionamiento de la API
 Route::get('/prueba', function () {
@@ -77,6 +85,11 @@ Route::get('/proveedores', [\App\Http\Controllers\ProveedorController::class, 'l
 Route::get('/proveedores/{id}', [\App\Http\Controllers\ProveedorController::class, 'obtenerPerfilProveedor']);
 Route::get('/proveedores/{id}/resenas', [ResenaController::class, 'listarResenas']);
 
+// Planes y tienda (públicos)
+Route::get('/planes', [PlanController::class, 'listar']);
+Route::get('/tienda/productos', [ProductoController::class, 'tienda']);
+Route::get('/tienda/productos/{id}', [ProductoController::class, 'detalle'])->whereNumber('id');
+
 // Rutas protegidas para la gestión de perfil de proveedor, servicios y agenda/reservas
 Route::middleware('auth:api')->group(function () {
     // Actualizar perfil (PUT para JSON, POST para form-data con foto)
@@ -110,6 +123,59 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/solicitudes/{id}/evidencia-proveedor', [\App\Http\Controllers\SolicitudServicioController::class, 'aportarEvidenciaProveedor']);
     Route::post('/admin/disputas/{id}/resolver', [\App\Http\Controllers\SolicitudServicioController::class, 'resolverDisputa']);
     Route::get('/admin/disputas', [\App\Http\Controllers\SolicitudServicioController::class, 'listarDisputas']);
+
+    // Pago protegido (demostración) y puntos
+    Route::post('/solicitudes/{id}/pagar', [PagoController::class, 'pagarSolicitud'])->whereNumber('id');
+    Route::post('/solicitudes/{id}/codigo-cierre', [PagoController::class, 'cerrarConCodigo'])->whereNumber('id')->middleware('throttle:20,1,codigo-cierre');
+    Route::get('/solicitudes/{id}/comision', [PagoController::class, 'comision'])->whereNumber('id');
+    Route::get('/cliente/puntos', [PagoController::class, 'puntos']);
+
+    // Citas que se repiten
+    Route::get('/citas-recurrentes', [CitaRecurrenteController::class, 'listar']);
+    Route::post('/citas-recurrentes', [CitaRecurrenteController::class, 'crear']);
+    Route::patch('/citas-recurrentes/{id}', [CitaRecurrenteController::class, 'actualizar'])->whereNumber('id');
+    Route::delete('/citas-recurrentes/{id}', [CitaRecurrenteController::class, 'eliminar'])->whereNumber('id');
+
+    // Pedidos de la tienda
+    Route::get('/pedidos', [PedidoController::class, 'listar']);
+    Route::post('/pedidos', [PedidoController::class, 'crear']);
+    Route::get('/pedidos/{id}', [PedidoController::class, 'detalle'])->whereNumber('id');
+    Route::post('/pedidos/{id}/avanzar', [PedidoController::class, 'avanzar'])->whereNumber('id');
+    Route::post('/pedidos/{id}/entregar', [PedidoController::class, 'entregar'])->whereNumber('id')->middleware('throttle:20,1,entregar-pedido');
+    Route::post('/pedidos/{id}/cancelar', [PedidoController::class, 'cancelar'])->whereNumber('id');
+
+    // Mi negocio: resumen, plan, productos, inventario y clientes
+    Route::get('/negocio/resumen', [NegocioController::class, 'resumen']);
+    Route::get('/negocio/clientes', [NegocioController::class, 'clientes']);
+    Route::post('/negocio/clientes/recordar', [NegocioController::class, 'recordar']);
+    Route::put('/proveedor/preferencias', [NegocioController::class, 'preferencias']);
+    Route::get('/negocio/plan', [PlanController::class, 'miPlan']);
+    Route::post('/negocio/plan', [PlanController::class, 'cambiar']);
+    Route::get('/negocio/productos', [ProductoController::class, 'listar']);
+    Route::post('/negocio/productos', [ProductoController::class, 'crear']);
+    Route::put('/negocio/productos/{id}', [ProductoController::class, 'actualizar'])->whereNumber('id');
+    Route::delete('/negocio/productos/{id}', [ProductoController::class, 'eliminar'])->whereNumber('id');
+    Route::patch('/negocio/productos/{id}/activar', [ProductoController::class, 'alternar'])->whereNumber('id');
+    Route::post('/negocio/productos/{id}/imagenes', [ProductoController::class, 'subirImagenes'])->whereNumber('id');
+    Route::delete('/negocio/productos/{id}/imagenes/{imagenId}', [ProductoController::class, 'eliminarImagen'])->whereNumber(['id', 'imagenId']);
+    Route::get('/negocio/inventario', [ProductoController::class, 'inventario']);
+    Route::post('/negocio/inventario/{id}/movimientos', [ProductoController::class, 'moverInventario'])->whereNumber('id');
+
+    // Facturación
+    Route::get('/facturas', [FacturaController::class, 'listar']);
+    Route::post('/facturas', [FacturaController::class, 'crear']);
+    Route::get('/facturas/{id}', [FacturaController::class, 'detalle'])->whereNumber('id');
+    Route::patch('/facturas/{id}/estado', [FacturaController::class, 'cambiarEstado'])->whereNumber('id');
+
+    // Acuerdo justo
+    Route::get('/acuerdo', [AcuerdoController::class, 'miEstado']);
+    Route::post('/acuerdo/reportes', [AcuerdoController::class, 'reportar'])->middleware('throttle:10,1,reportar-acuerdo');
+    Route::post('/acuerdo/sanciones/{id}/apelar', [AcuerdoController::class, 'apelar'])->whereNumber('id');
+    Route::get('/admin/acuerdo', [AcuerdoController::class, 'adminListar']);
+    Route::post('/admin/acuerdo/alertas/{id}', [AcuerdoController::class, 'adminResolver'])->whereNumber('id');
+    Route::post('/admin/acuerdo/apelaciones/{id}', [AcuerdoController::class, 'adminApelacion'])->whereNumber('id');
+    Route::post('/admin/acuerdo/sanciones/{id}/levantar', [AcuerdoController::class, 'adminLevantar'])->whereNumber('id');
+    Route::get('/admin/ingresos', [AcuerdoController::class, 'adminIngresos']);
 
     // Perfil del cliente (PUT para JSON, POST para form-data con foto)
     Route::put('/cliente/perfil', [ClienteController::class, 'actualizarPerfil']);
