@@ -17,6 +17,11 @@ class PedidoItem extends Model
         'cantidad',
     ];
 
+    public function pedido(): BelongsTo
+    {
+        return $this->belongsTo(Pedido::class, 'pedido_id');
+    }
+
     public function producto(): BelongsTo
     {
         return $this->belongsTo(Producto::class, 'producto_id')->withTrashed();

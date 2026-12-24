@@ -285,6 +285,18 @@ it('comprar descuenta el inventario, y recibirlo libera el pago', function () {
     como($this, $ana)->postJson("/api/pedidos/{$pedido['id']}/entregar")->assertStatus(409);
 });
 
+it('la lista del vendedor cuenta lo vendido sin los pedidos cancelados', function () {
+    [$cliente, $proveedor] = [persona(1), persona(2, 'Andrés')];
+    $producto = productoDe($proveedor);
+    $comprar = fn (int $n) => como($this, $cliente)->postJson('/api/pedidos', [
+        'items' => [['producto_id' => $producto->id, 'cantidad' => $n]], 'entrega' => 'recoger', 'telefono' => '3124567890', 'metodo_pago' => 'pse',
+    ])->assertCreated()->json('pedido.id');
+    $comprar(2);
+    como($this, $cliente)->postJson('/api/pedidos/' . $comprar(3) . '/cancelar')->assertOk();
+
+    como($this, $proveedor)->getJson('/api/negocio/productos')->assertOk()->assertJsonPath('0.vendidos', 2);
+});
+
 it('no vende más de lo que hay ni mezcla vendedores, y cancelar repone', function () {
     [$ana, $andres, $yurany] = [persona(1), persona(2), persona(2, 'Yurany')];
     $pomada = productoDe($andres, ['existencias' => 2]);
