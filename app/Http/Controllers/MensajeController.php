@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Mensaje;
 use App\Models\Notificacion;
+use App\Services\AcuerdoJusto;
+use App\Support\DetectorContacto;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
@@ -94,6 +96,9 @@ class MensajeController extends Controller
             return response()->json(['mensaje' => 'Debes enviar texto o un archivo.'], 422);
         }
 
+        // Antes de cerrar el trato, los datos de contacto y de pago se ocultan
+        [$contenido, $revision] = $this->cuidarContacto($usuario->id, $datos['receptor_id'], $contenido);
+
         $mensaje = Mensaje::create([
             'emisor_id' => $usuario->id,
             'receptor_id' => $datos['receptor_id'],
@@ -101,7 +106,11 @@ class MensajeController extends Controller
             'tipo' => $tipo,
             'url_archivo' => $urlArchivo,
             'nombre_archivo' => $nombreArchivo,
+            'contacto_oculto' => $revision !== null && array_diff($revision['motivos'], ['pago_externo']) !== [],
         ]);
+        if ($revision) {
+            AcuerdoJusto::alertar($usuario, $datos['receptor_id'], 'chat', $revision['motivos'][0], $revision['fragmento'], $mensaje->id);
+        }
 
         // Notificar al receptor
         Notificacion::crear(
@@ -187,7 +196,14 @@ class MensajeController extends Controller
             return response()->json(['mensaje' => 'Escribe el nuevo texto del mensaje.'], 422);
         }
         if ($nuevo !== $mensaje->contenido) {
-            $mensaje->update(['contenido' => $nuevo, 'editado_en' => now()]);
+            [$nuevo, $revision] = $this->cuidarContacto($usuario->id, $mensaje->receptor_id, $nuevo);
+            $mensaje->update([
+                'contenido' => $nuevo, 'editado_en' => now(),
+                'contacto_oculto' => $revision !== null && array_diff($revision['motivos'], ['pago_externo']) !== [],
+            ]);
+            if ($revision) {
+                AcuerdoJusto::alertar($usuario, $mensaje->receptor_id, 'chat', $revision['motivos'][0], $revision['fragmento'], $mensaje->id);
+            }
             // La notificación del receptor muestra el texto nuevo
             $this->notificacionDe($mensaje)?->update(['descripcion' => "{$usuario->nombre}: " . mb_substr($nuevo, 0, 80)]);
             $this->emitir(new MensajeActualizado($mensaje, [$mensaje->emisor_id, $mensaje->receptor_id]));
@@ -249,6 +265,17 @@ class MensajeController extends Controller
     }
 
     /** Notificación "Nuevo mensaje" que generó este mensaje (se creó en la misma petición). */
+    /** [texto listo para guardar, revisión o null si no había nada que cuidar]. */
+    private function cuidarContacto(string $emisorId, string $receptorId, ?string $texto): array
+    {
+        if (!$texto || AcuerdoJusto::tienenTrato($emisorId, $receptorId)) {
+            return [$texto, null];
+        }
+        $revision = DetectorContacto::revisar($texto);
+
+        return $revision['motivos'] ? [$revision['texto'], $revision] : [$texto, null];
+    }
+
     private function notificacionDe(Mensaje $mensaje): ?Notificacion
     {
         return Notificacion::where('usuario_id', $mensaje->receptor_id)

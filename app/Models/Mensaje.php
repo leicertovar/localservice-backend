@@ -28,6 +28,7 @@ class Mensaje extends Model
         'eliminado_en',
         'oculto_emisor',
         'oculto_receptor',
+        'contacto_oculto',
     ];
 
     /** Quién ocultó el mensaje "para sí" es privado: el otro no debe saberlo. */
@@ -39,6 +40,7 @@ class Mensaje extends Model
         'eliminado_en' => 'datetime',
         'oculto_emisor' => 'boolean',
         'oculto_receptor' => 'boolean',
+        'contacto_oculto' => 'boolean',
     ];
 
     public function emisor(): BelongsTo
