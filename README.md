@@ -56,6 +56,12 @@
 - **Reseñas** (una por solicitud completada) con detección de valores atípicos por IQR, fotos y denuncias.
 - **Notificaciones** en la app y **push** con Firebase Cloud Messaging; correos transaccionales.
 - **Panel de administración**: usuarios, verificación de proveedores, reseñas, denuncias, disputas y estadísticas.
+- **Planes y negocio** (propuesta por validar): planes Base, Impulso, Negocio y Equipo ([`config/planes.php`](config/planes.php)),
+  tienda, inventario, pedidos, facturación, clientes, puntos y citas que se repiten.
+- **Pago protegido en modo demostración**: registra la retención, la comisión, el código de cierre y el reembolso,
+  pero **no cobra dinero real**. La factura electrónica tampoco se envía a la DIAN.
+- **Acuerdo justo**: el chat oculta datos de contacto antes de cerrar el trato; un administrador revisa cada alerta y
+  toda medida se puede apelar.
 - **Cumplimiento legal** (Ley 1581 de 2012): términos y política de datos versionados y registro de
   cada consentimiento.
 
@@ -116,6 +122,15 @@ php artisan migrate --seed
 php artisan serve            # http://127.0.0.1:8000
 ```
 
+Para mostrar el rediseño con datos ficticios (proveedores, tienda, pedidos e historial):
+
+```bash
+php artisan db:seed --class=DemoSeeder
+```
+
+Cuentas de ejemplo: `ana@demo.test` (cliente), `andres@demo.test` (proveedor, plan Negocio) y `admin@demo.test`.
+La contraseña está en `DemoSeeder::CLAVE`. No se carga en producción.
+
 Para el chat en tiempo real, en otra terminal:
 
 ```bash
@@ -147,6 +162,7 @@ La lista completa y comentada está en [`.env.example`](.env.example).
 |---|---|
 | `php artisan test` | Ejecuta las pruebas (SQLite en memoria; Gemini simulado) |
 | `php artisan queue:work` | Procesa la cola (correos y evaluaciones de la IA) |
+| `php artisan citas:recurrentes` | Prepara la siguiente cita de quienes repiten un servicio (se ejecuta sola cada día) |
 | `php artisan verificacion:diagnostico` | Revisa modo, cola, claves, acceso a documentos y conexión con Gemini |
 | `php artisan verificacion:evaluar {correo}` | Evalúa con IA la verificación de un proveedor en el momento |
 | `php artisan documentos:mover-a-bd` | Pasa los documentos cifrados antiguos del disco a la base de datos |
