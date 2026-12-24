@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Usuario;
 use App\Models\PerfilProveedor;
+use App\Models\Producto;
+use App\Services\AcuerdoJusto;
+use App\Services\Planes;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class ProveedorController extends Controller
@@ -19,8 +22,16 @@ class ProveedorController extends Controller
         // Obtener los proveedores (rol_id = 2) aprobados por el administrador, con su perfil
         $proveedores = Usuario::where('rol_id', 2)
             ->where('esta_aprobado', true)
+            // Cuentas pausadas, eliminadas o con una medida vigente no aparecen en las búsquedas
+            ->whereNull('desactivado_en')
+            ->whereNull('eliminado_en')
+            ->whereNotIn('id', AcuerdoJusto::ocultos())
             ->with('perfilProveedor')
             ->get();
+
+        $planes = Planes::claves($proveedores->pluck('id'));
+        $conTienda = Producto::whereIn('usuario_id', $proveedores->pluck('id'))->where('esta_activo', true)
+            ->distinct()->pluck('usuario_id')->flip();
 
         // Servicios activos de cada proveedor, para buscar también por lo que ofrece
         $servicios = \App\Models\Servicio::whereIn('usuario_id', $proveedores->pluck('id'))
@@ -29,8 +40,9 @@ class ProveedorController extends Controller
             ->groupBy('usuario_id');
 
         // Mapear al formato que espera el frontend
-        $respuesta = $proveedores->map(function($p) use ($servicios) {
+        $respuesta = $proveedores->map(function($p) use ($servicios, $planes, $conTienda) {
             $perfil = $p->perfilProveedor;
+            $plan = $planes[$p->id] ?? 'base';
             return [
                 'id' => $p->id,
                 'name' => trim("{$p->nombre} {$p->apellido}"),
@@ -58,10 +70,16 @@ class ProveedorController extends Controller
                 ])->values(),
                 'latitud' => $perfil?->latitud,
                 'longitud' => $perfil?->longitud,
+                'tiene_tienda' => isset($conTienda[$p->id]),
+                // Posición con prioridad: siempre se muestra con la etiqueta "Destacado"
+                'destacado' => Planes::esDestacado($plan, (float) $perfil?->calificacion),
+                'prioridad' => (int) config("planes.{$plan}.prioridad", 0),
             ];
         });
 
-        return response()->json($respuesta);
+        return response()->json($respuesta
+            ->sortBy(fn ($p) => [$p['destacado'] ? -$p['prioridad'] : 0, -$p['rating']])
+            ->values());
     }
 
     /**
@@ -97,8 +115,9 @@ class ProveedorController extends Controller
             'id' => $proveedor->id,
             'nombre' => $proveedor->nombre,
             'apellido' => $proveedor->apellido,
-            'email' => $proveedor->email,
-            'telefono' => $proveedor->telefono,
+            // El correo y el teléfono no se publican: se ven en la solicitud cuando hay un trato en firme
+            'destacado' => Planes::esDestacado(Planes::clave($proveedor->id), (float) $proveedor->perfilProveedor?->calificacion),
+            'tiene_tienda' => Producto::where('usuario_id', $proveedor->id)->where('esta_activo', true)->exists(),
             'perfil_proveedor' => $proveedor->perfilProveedor,
             'servicios' => $servicios
         ]);
