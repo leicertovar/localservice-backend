@@ -35,6 +35,7 @@ class PerfilProveedor extends Model
         'latitud',
         'longitud',
         'esta_verificado',
+        'pestana_inferior',
     ];
 
     /**
