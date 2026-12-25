@@ -121,6 +121,7 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/solicitudes/{id}/aceptar', [\App\Http\Controllers\SolicitudServicioController::class, 'aceptarCotizacion']);
     Route::post('/solicitudes/{id}/rechazar', [\App\Http\Controllers\SolicitudServicioController::class, 'rechazarSolicitud']);
     Route::get('/solicitudes/{id}', [\App\Http\Controllers\SolicitudServicioController::class, 'obtenerSolicitud'])->whereNumber('id');
+    Route::post('/solicitudes/{id}/ruta', [\App\Http\Controllers\RutaController::class, 'calcular'])->whereNumber('id')->middleware('throttle:15,1,ruta');
     Route::post('/solicitudes/{id}/cancelar', [\App\Http\Controllers\SolicitudServicioController::class, 'cancelarSolicitud']);
     Route::post('/solicitudes/{id}/iniciar', [\App\Http\Controllers\SolicitudServicioController::class, 'iniciarServicio']);
     Route::post('/solicitudes/{id}/completar', [\App\Http\Controllers\SolicitudServicioController::class, 'marcarCompletado']);

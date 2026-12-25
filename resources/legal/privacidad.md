@@ -19,7 +19,7 @@ Esta política explica cómo {{responsable}} trata los datos personales de quien
 
 - Datos de identificación y contacto: nombres, apellidos, correo electrónico, teléfono y, si inicia sesión con Google, el identificador de su cuenta de Google.
 - Datos de uso del servicio: solicitudes, cotizaciones, citas, mensajes del chat, reseñas, calificaciones, fotos que usted publique y denuncias.
-- Ubicación: el punto que marque en el mapa y, solo si lo autoriza en su teléfono, su ubicación actual para mostrarle proveedores cercanos. La ubicación actual no se guarda en nuestros servidores.
+- Ubicación: el punto que marque en el mapa y, solo si lo autoriza en su teléfono, su ubicación actual para mostrarle proveedores cercanos. Si es proveedor y pide el camino hasta un servicio aceptado, usamos su ubicación mientras tiene abierta la ruta. La ubicación actual no se guarda en nuestros servidores.
 - Datos técnicos: el identificador del teléfono para enviar notificaciones push y registros técnicos de seguridad.
 - Solo para proveedores:
     - Perfil profesional: categoría, experiencia, tarifas, zona de atención, descripción y fotos de sus servicios.
@@ -63,6 +63,7 @@ Para prestar el servicio, algunos datos los tratan, por cuenta nuestra, proveedo
 - Google: análisis de documentos con Gemini (solo con su autorización), notificaciones push (Firebase) e inicio de sesión con Google.
 - Brevo: envío de correos electrónicos.
 - OpenStreetMap: mapas (recibe su dirección IP al cargar el mapa).
+- openrouteservice (HeiGIT, Alemania): calcula el camino del proveedor hasta un servicio aceptado. Recibe la ubicación del proveedor y el punto del servicio, sin nombres ni datos de contacto.
 
 Estas transmisiones y transferencias se hacen a países con un nivel adecuado de protección según la Superintendencia de Industria y Comercio, o con las garantías contractuales que exige la ley. No vendemos ni cedemos sus datos personales a terceros con fines comerciales.
 

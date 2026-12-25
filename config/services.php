@@ -71,6 +71,12 @@ return [
         'timeout' => (int) env('GEMINI_TIMEOUT', 60),
     ],
 
+    // Ruta del proveedor hasta el cliente (openrouteservice, de HeiGIT). Clave gratuita: https://account.heigit.org
+    'openrouteservice' => [
+        'clave' => env('OPENROUTESERVICE_API_KEY'),
+        'url' => env('OPENROUTESERVICE_URL') ?: 'https://api.heigit.org/openrouteservice',
+    ],
+
     // Notificaciones push (Firebase Cloud Messaging). Ver App\Services\PushFirebase.
     'firebase' => [
         'credentials_json' => env('FIREBASE_CREDENTIALS_JSON'),
