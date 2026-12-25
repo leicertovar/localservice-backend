@@ -8,6 +8,7 @@ use App\Models\PerfilProveedor;
 use App\Models\Producto;
 use App\Services\AcuerdoJusto;
 use App\Services\Planes;
+use App\Support\Imagenes;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class ProveedorController extends Controller
@@ -200,6 +201,41 @@ class ProveedorController extends Controller
             'mensaje' => 'Perfil de proveedor actualizado correctamente.',
             'usuario' => $usuario
         ]);
+    }
+
+    /** El proveedor sube o cambia la foto de portada de su perfil público. */
+    public function guardarPortada(Request $request)
+    {
+        $request->validate(['foto_portada' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120'], [
+            'foto_portada.required' => 'Elige la foto de portada.',
+            'foto_portada.image' => 'El archivo debe ser una foto.',
+            'foto_portada.mimes' => 'Usa una foto JPG, PNG o WEBP.',
+            'foto_portada.max' => 'La foto puede pesar máximo 5 MB.',
+            'foto_portada.uploaded' => 'No pudimos recibir la foto. Prueba con una más liviana.',
+        ]);
+
+        return $this->cambiarPortada(fn () => Imagenes::guardar($request->file('foto_portada'), 'portadas'), 'Foto de portada guardada.');
+    }
+
+    /** Quita la portada: el perfil vuelve a mostrar el fondo de la marca. */
+    public function quitarPortada()
+    {
+        return $this->cambiarPortada(fn () => null, 'Foto de portada eliminada.');
+    }
+
+    /** Guarda la nueva ruta (o null) y borra del disco la portada anterior. */
+    private function cambiarPortada(\Closure $nueva, string $mensaje)
+    {
+        $usuario = JWTAuth::user();
+        if (!$usuario || $usuario->rol_id !== 2) {
+            return response()->json(['mensaje' => 'Solo los proveedores tienen foto de portada.'], 403);
+        }
+
+        $anterior = $usuario->perfilProveedor?->foto_portada;
+        PerfilProveedor::updateOrCreate(['usuario_id' => $usuario->id], ['foto_portada' => $nueva()]);
+        Imagenes::borrar($anterior);
+
+        return response()->json(['mensaje' => $mensaje, 'usuario' => $usuario->load(['rol', 'perfilProveedor'])]);
     }
 
     /**

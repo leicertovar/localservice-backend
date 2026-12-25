@@ -28,6 +28,7 @@ class PerfilProveedor extends Model
         'doc_rut',
         'doc_diploma',
         'foto_perfil',
+        'foto_portada',
         'nota_rechazo',
         'ciudad',
         'radio_cobertura_km',

@@ -95,6 +95,9 @@ Route::middleware('auth:api')->group(function () {
     // Actualizar perfil (PUT para JSON, POST para form-data con foto)
     Route::put('/proveedor/perfil', [\App\Http\Controllers\ProveedorController::class, 'actualizarPerfilProveedor']);
     Route::post('/proveedor/perfil', [\App\Http\Controllers\ProveedorController::class, 'actualizarPerfilProveedor']);
+    // Foto de portada del perfil público: subir o cambiar, y quitar
+    Route::post('/proveedor/portada', [\App\Http\Controllers\ProveedorController::class, 'guardarPortada']);
+    Route::delete('/proveedor/portada', [\App\Http\Controllers\ProveedorController::class, 'quitarPortada']);
     Route::put('/proveedor/zona', [\App\Http\Controllers\ProveedorController::class, 'actualizarZona']);
 
     // CRUD de servicios
