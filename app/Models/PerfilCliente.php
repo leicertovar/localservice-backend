@@ -16,7 +16,12 @@ class PerfilCliente extends Model
         'foto_perfil',
         'preferencias',
         'pestana_inferior',
+        'ubicacion_modo',
+        'latitud',
+        'longitud',
     ];
+
+    protected $casts = ['latitud' => 'float', 'longitud' => 'float'];
 
     /**
      * Obtener el usuario propietario de este perfil de cliente.

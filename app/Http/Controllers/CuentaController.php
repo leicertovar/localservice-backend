@@ -130,6 +130,9 @@ class CuentaController extends Controller
             PerfilCliente::where('usuario_id', $usuario->id)->update([
                 'direccion' => null,
                 'ciudad' => null,
+                'ubicacion_modo' => null,
+                'latitud' => null,
+                'longitud' => null,
                 'foto_perfil' => null,
                 'preferencias' => null,
             ]);

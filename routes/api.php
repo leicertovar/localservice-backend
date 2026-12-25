@@ -154,6 +154,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/negocio/clientes', [NegocioController::class, 'clientes']);
     Route::post('/negocio/clientes/recordar', [NegocioController::class, 'recordar']);
     Route::put('/cliente/preferencias', [\App\Http\Controllers\ClienteController::class, 'preferencias']);
+    Route::put('/cliente/ubicacion', [\App\Http\Controllers\ClienteController::class, 'ubicacion']);
     Route::put('/proveedor/preferencias', [NegocioController::class, 'preferencias']);
     Route::get('/negocio/plan', [PlanController::class, 'miPlan']);
     Route::post('/negocio/plan', [PlanController::class, 'cambiar']);

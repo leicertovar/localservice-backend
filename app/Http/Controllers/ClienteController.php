@@ -36,10 +36,12 @@ class ClienteController extends Controller
             'email' => $datos['email'],
         ]);
 
-        $datosPerfil = [
-            'direccion' => $datos['direccion'] ?? null,
-            'ciudad' => $datos['ciudad'] ?? null,
-        ];
+        $datosPerfil = ['direccion' => $datos['direccion'] ?? null];
+
+        // La ciudad solo cambia si se envía (se elige con la ubicación en PUT /cliente/ubicacion)
+        if ($request->has('ciudad')) {
+            $datosPerfil['ciudad'] = $datos['ciudad'] ?? null;
+        }
 
         if ($request->hasFile('foto_perfil')) {
             $archivo = $request->file('foto_perfil');
@@ -59,6 +61,37 @@ class ClienteController extends Controller
             'mensaje' => 'Perfil actualizado correctamente.',
             'usuario' => $usuario,
         ]);
+    }
+
+    /**
+     * Dónde busca expertos el cliente. "manual": el punto que marcó en el mapa. "gps": la del
+     * dispositivo; en ese caso solo se guarda la ciudad, nunca las coordenadas (política de datos).
+     */
+    public function ubicacion(Request $request)
+    {
+        $usuario = JWTAuth::user();
+        if (!$usuario || $usuario->rol_id !== 1) {
+            return response()->json(['mensaje' => 'Solo para clientes.'], 403);
+        }
+        $datos = $request->validate([
+            'modo' => 'required|in:gps,manual',
+            'ciudad' => 'nullable|required_if:modo,manual|string|max:255',
+            'latitud' => 'nullable|required_if:modo,manual|numeric|between:-90,90',
+            'longitud' => 'nullable|required_if:modo,manual|numeric|between:-180,180',
+        ], [
+            'ciudad.required_if' => 'Elige tu ciudad.',
+            'latitud.required_if' => 'Marca el punto en el mapa.',
+            'longitud.required_if' => 'Marca el punto en el mapa.',
+        ]);
+        $manual = $datos['modo'] === 'manual';
+        PerfilCliente::updateOrCreate(['usuario_id' => $usuario->id], [
+            'ubicacion_modo' => $datos['modo'],
+            'ciudad' => $datos['ciudad'] ?? null,
+            'latitud' => $manual ? $datos['latitud'] : null,
+            'longitud' => $manual ? $datos['longitud'] : null,
+        ]);
+
+        return response()->json(['mensaje' => 'Ubicación guardada.', 'usuario' => $usuario->load(['rol', 'perfilCliente'])]);
     }
 
     /** Barra inferior de la app: el cliente elige entre Tienda y Mapa. */
