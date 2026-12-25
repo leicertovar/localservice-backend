@@ -95,7 +95,9 @@ Route::middleware('auth:api')->group(function () {
     // Actualizar perfil (PUT para JSON, POST para form-data con foto)
     Route::put('/proveedor/perfil', [\App\Http\Controllers\ProveedorController::class, 'actualizarPerfilProveedor']);
     Route::post('/proveedor/perfil', [\App\Http\Controllers\ProveedorController::class, 'actualizarPerfilProveedor']);
-    // Foto de portada del perfil público: subir o cambiar, y quitar
+    // Fotos del perfil público (perfil y portada): subir o cambiar, y quitar, sin tocar los demás datos
+    Route::post('/proveedor/foto-perfil', [\App\Http\Controllers\ProveedorController::class, 'guardarFotoPerfil']);
+    Route::delete('/proveedor/foto-perfil', [\App\Http\Controllers\ProveedorController::class, 'quitarFotoPerfil']);
     Route::post('/proveedor/portada', [\App\Http\Controllers\ProveedorController::class, 'guardarPortada']);
     Route::delete('/proveedor/portada', [\App\Http\Controllers\ProveedorController::class, 'quitarPortada']);
     Route::put('/proveedor/zona', [\App\Http\Controllers\ProveedorController::class, 'actualizarZona']);
@@ -151,6 +153,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/negocio/resumen', [NegocioController::class, 'resumen']);
     Route::get('/negocio/clientes', [NegocioController::class, 'clientes']);
     Route::post('/negocio/clientes/recordar', [NegocioController::class, 'recordar']);
+    Route::put('/cliente/preferencias', [\App\Http\Controllers\ClienteController::class, 'preferencias']);
     Route::put('/proveedor/preferencias', [NegocioController::class, 'preferencias']);
     Route::get('/negocio/plan', [PlanController::class, 'miPlan']);
     Route::post('/negocio/plan', [PlanController::class, 'cambiar']);
@@ -216,9 +219,6 @@ Route::middleware('auth:api')->group(function () {
     // Calificaciones atípicas (IQR): fuera del promedio hasta que el admin las revise
     Route::get('/admin/resenas-atipicas', [ResenaController::class, 'listarAtipicas']);
     Route::patch('/admin/resenas/{id}/atipica', [ResenaController::class, 'revisarAtipica']);
-
-    // Proveedor: foto de perfil (incluida en PUT /proveedor/perfil, pero ruta dedicada si se necesita form-data)
-    Route::post('/proveedor/foto-perfil', [\App\Http\Controllers\ProveedorController::class, 'actualizarPerfilProveedor']);
 });
 
 // Documento de verificación (cifrado): solo con enlace firmado y temporal que genera la API para el administrador

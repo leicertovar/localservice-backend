@@ -15,6 +15,7 @@ class PerfilCliente extends Model
         'ciudad',
         'foto_perfil',
         'preferencias',
+        'pestana_inferior',
     ];
 
     /**

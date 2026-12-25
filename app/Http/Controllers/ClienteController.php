@@ -60,4 +60,17 @@ class ClienteController extends Controller
             'usuario' => $usuario,
         ]);
     }
+
+    /** Barra inferior de la app: el cliente elige entre Tienda y Mapa. */
+    public function preferencias(Request $request)
+    {
+        $usuario = JWTAuth::user();
+        if (!$usuario || $usuario->rol_id !== 1) {
+            return response()->json(['mensaje' => 'Solo para clientes.'], 403);
+        }
+        $datos = $request->validate(['pestana_inferior' => 'required|in:tienda,mapa'], ['pestana_inferior.in' => 'Elige Tienda o Mapa.']);
+        PerfilCliente::updateOrCreate(['usuario_id' => $usuario->id], $datos);
+
+        return response()->json(['mensaje' => 'Barra inferior actualizada.', 'usuario' => $usuario->load(['rol', 'perfilCliente'])]);
+    }
 }

@@ -203,36 +203,53 @@ class ProveedorController extends Controller
         ]);
     }
 
+    /** El proveedor sube o cambia su foto de perfil. */
+    public function guardarFotoPerfil(Request $request)
+    {
+        return $this->guardarFoto($request, 'foto_perfil', 'fotos_perfil', 'Foto de perfil guardada.');
+    }
+
+    /** Quita la foto de perfil: se vuelve a ver la silueta. */
+    public function quitarFotoPerfil()
+    {
+        return $this->cambiarFoto('foto_perfil', fn () => null, 'Foto de perfil eliminada.');
+    }
+
     /** El proveedor sube o cambia la foto de portada de su perfil público. */
     public function guardarPortada(Request $request)
     {
-        $request->validate(['foto_portada' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120'], [
-            'foto_portada.required' => 'Elige la foto de portada.',
-            'foto_portada.image' => 'El archivo debe ser una foto.',
-            'foto_portada.mimes' => 'Usa una foto JPG, PNG o WEBP.',
-            'foto_portada.max' => 'La foto puede pesar máximo 5 MB.',
-            'foto_portada.uploaded' => 'No pudimos recibir la foto. Prueba con una más liviana.',
-        ]);
-
-        return $this->cambiarPortada(fn () => Imagenes::guardar($request->file('foto_portada'), 'portadas'), 'Foto de portada guardada.');
+        return $this->guardarFoto($request, 'foto_portada', 'portadas', 'Foto de portada guardada.');
     }
 
     /** Quita la portada: el perfil vuelve a mostrar el fondo de la marca. */
     public function quitarPortada()
     {
-        return $this->cambiarPortada(fn () => null, 'Foto de portada eliminada.');
+        return $this->cambiarFoto('foto_portada', fn () => null, 'Foto de portada eliminada.');
     }
 
-    /** Guarda la nueva ruta (o null) y borra del disco la portada anterior. */
-    private function cambiarPortada(\Closure $nueva, string $mensaje)
+    private function guardarFoto(Request $request, string $campo, string $carpeta, string $mensaje)
+    {
+        $request->validate([$campo => 'required|image|mimes:jpg,jpeg,png,webp|max:5120'], [
+            'required' => 'Elige una foto.',
+            'image' => 'El archivo debe ser una foto.',
+            'mimes' => 'Usa una foto JPG, PNG o WEBP.',
+            'max' => 'La foto puede pesar máximo 5 MB.',
+            'uploaded' => 'No pudimos recibir la foto. Prueba con una más liviana.',
+        ]);
+
+        return $this->cambiarFoto($campo, fn () => Imagenes::guardar($request->file($campo), $carpeta), $mensaje);
+    }
+
+    /** Guarda la nueva ruta (o null) y borra del disco la foto anterior. */
+    private function cambiarFoto(string $campo, \Closure $nueva, string $mensaje)
     {
         $usuario = JWTAuth::user();
         if (!$usuario || $usuario->rol_id !== 2) {
-            return response()->json(['mensaje' => 'Solo los proveedores tienen foto de portada.'], 403);
+            return response()->json(['mensaje' => 'Solo para proveedores.'], 403);
         }
 
-        $anterior = $usuario->perfilProveedor?->foto_portada;
-        PerfilProveedor::updateOrCreate(['usuario_id' => $usuario->id], ['foto_portada' => $nueva()]);
+        $anterior = $usuario->perfilProveedor?->{$campo};
+        PerfilProveedor::updateOrCreate(['usuario_id' => $usuario->id], [$campo => $nueva()]);
         Imagenes::borrar($anterior);
 
         return response()->json(['mensaje' => $mensaje, 'usuario' => $usuario->load(['rol', 'perfilProveedor'])]);

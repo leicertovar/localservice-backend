@@ -55,3 +55,24 @@ it('no permite portada a clientes ni guarda su archivo', function () use ($png, 
 it('pide iniciar sesión', function () use ($png) {
     $this->post('/api/proveedor/portada', ['foto_portada' => $png()], ['Accept' => 'application/json'])->assertUnauthorized();
 });
+
+it('cambia y quita la foto de perfil sin tocar los demás datos', function () use ($png, $sesion) {
+    $h = $sesion($this->proveedor);
+    $this->proveedor->perfilProveedor->update(['biografia' => 'Barbero hace 6 años']);
+    $foto = $this->post('/api/proveedor/foto-perfil', ['foto_perfil' => $png()], $h)->assertOk()
+        ->assertJsonPath('usuario.perfil_proveedor.biografia', 'Barbero hace 6 años')->json('usuario.perfil_proveedor.foto_perfil');
+    Storage::disk('public')->assertExists(substr($foto, strlen('/storage/')));
+    $this->delete('/api/proveedor/foto-perfil', [], $h)->assertOk()->assertJsonPath('usuario.perfil_proveedor.foto_perfil', null);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+it('el cliente elige tienda o mapa en la barra inferior', function () use ($sesion) {
+    $h = $sesion($this->cliente);
+    $this->putJson('/api/cliente/preferencias', ['pestana_inferior' => 'mapa'], $h)->assertOk()->assertJsonPath('usuario.perfil_cliente.pestana_inferior', 'mapa');
+    $this->getJson('/api/auth/mi-perfil', $h)->assertSee('"pestana_inferior":"mapa"', false);
+    $this->putJson('/api/cliente/preferencias', ['pestana_inferior' => 'negocio'], $h)->assertStatus(422);
+});
+
+it('un proveedor no usa las preferencias del cliente', function () use ($sesion) {
+    $this->putJson('/api/cliente/preferencias', ['pestana_inferior' => 'mapa'], $sesion($this->proveedor))->assertForbidden();
+});
